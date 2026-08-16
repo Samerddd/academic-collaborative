@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MODERATOR
+  MEMBER
+}
+
+enum FileType {
+  PDF
+  CODE
+  MEDIA
+  LINK
+  OTHER
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships   Membership[]
+  filesCreated  File[]        @relation("FileCreatedBy")
+  versionsAdded FileVersion[] @relation("VersionUploadedBy")
+
+  @@map("users")
+}
+
+model Course {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships Membership[]
+  categories  Category[]
+  files       File[]
+  tags        Tag[]
+
+  @@map("courses")
+}
+
+model Membership {
+  id        String   @id @default(uuid())
+  userId    String
+  courseId  String
+  role      Role     @default(MEMBER)
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@map("memberships")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  courseId    String
+  parentId    String?
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course   Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  parent   Category?  @relation("CategoryChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children Category[] @relation("CategoryChildren")
+  files    File[]
+
+  @@map("categories")
+}
+
+model Tag {
+  id       String @id @default(uuid())
+  name     String
+  courseId String
+
+  course Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  files  FileTag[]
+
+  @@unique([courseId, name])
+  @@map("tags")
+}
+
+model File {
+  id                    String   @id @default(uuid())
+  courseId              String
+  categoryId            String
+  type                  FileType
+  title                 String
+  description           String?
+  metadata              Json?
+  currentVersionNumber  Int      @default(1)
+  createdById           String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  course     Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  category   Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdBy  User          @relation("FileCreatedBy", fields: [createdById], references: [id])
+  versions   FileVersion[]
+  tags       FileTag[]
+
+  @@map("files")
+}
+
+model FileVersion {
+  id             String   @id @default(uuid())
+  fileId         String
+  versionNumber  Int
+  changelog      String   @default("")
+  storagePath    String
+  originalName   String
+  sizeBytes      Int
+  mimeType       String
+  uploadedById   String
+  createdAt      DateTime @default(now())
+
+  file       File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  uploadedBy User @relation("VersionUploadedBy", fields: [uploadedById], references: [id])
+
+  @@unique([fileId, versionNumber])
+  @@map("file_versions")
+}
+
+model FileTag {
+  fileId String
+  tagId  String
+
+  file File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([fileId, tagId])
+  @@map("file_tags")
+}
